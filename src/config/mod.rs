@@ -8,4 +8,4 @@
 pub mod defaults;
 pub mod manager;
 
-pub use manager::{ConfigManager, PartialHistoryStore, PartialMemoryConfig, PartialProviderConfig};
+pub use manager::ConfigManager;

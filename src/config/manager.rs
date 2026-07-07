@@ -4,10 +4,9 @@
 //!
 //! The TypeScript `ConfigManager.mergeConfig` operates on loosely-typed objects
 //! and reads both camelCase and snake_case keys (the latter come from the
-//! Python SDK / OpenClaw configs). To preserve that behavior we accept the user
-//! config as a [`PartialMemoryConfig`] whose `config` sub-blocks are
-//! [`serde_json::Map`]s, then perform the same key lookups and produce a
-//! fully-typed, validated [`MemoryConfig`].
+//! Python SDK / OpenClaw configs). To preserve that behavior without exposing a
+//! second public config type, JSON input is decoded into private input structs
+//! and merged into the single public [`MemoryConfig`].
 
 use serde::Deserialize;
 use serde_json::{Map, Value};
@@ -19,69 +18,58 @@ use crate::types::{
 };
 use crate::utils::error::{Mem0Error, Result};
 
-/// A loosely-typed `{ provider, config }` block in a partial user config.
+/// A loosely-typed `{ provider, config }` block in user JSON.
 ///
 /// `config` is kept as a JSON map so the merger can honor both camelCase and
 /// snake_case keys (e.g. `baseURL` / `lmstudio_base_url`, `topP` / `top_p`).
 #[derive(Deserialize, Debug, Clone, Default)]
-pub struct PartialProviderConfig {
+struct ProviderConfigInput {
     #[serde(default)]
-    pub provider: Option<String>,
+    provider: Option<String>,
     #[serde(default)]
-    pub config: Map<String, Value>,
+    config: Map<String, Value>,
 }
 
-/// A loosely-typed history-store block in a partial user config.
+/// A loosely-typed history-store block in user JSON.
 #[derive(Deserialize, Debug, Clone, Default)]
-pub struct PartialHistoryStore {
+struct HistoryStoreInput {
     #[serde(default)]
-    pub provider: Option<String>,
+    provider: Option<String>,
     #[serde(default)]
-    pub config: Map<String, Value>,
+    config: Map<String, Value>,
 }
 
-/// The partial user configuration accepted by [`ConfigManager::merge_config`].
-///
-/// Every field is optional; missing values fall back to
-/// [`default_memory_config`]. Top-level keys accept both camelCase and
-/// snake_case (matching the TS passthrough).
+/// Private JSON input shape for [`MemoryConfig::from_json`].
 #[derive(Deserialize, Debug, Clone, Default)]
-pub struct PartialMemoryConfig {
+struct MemoryConfigInput {
     #[serde(default)]
-    pub version: Option<String>,
+    version: Option<String>,
 
     #[serde(default)]
-    pub embedder: Option<PartialProviderConfig>,
+    embedder: Option<ProviderConfigInput>,
 
     #[serde(default, alias = "vectorStore")]
-    pub vector_store: Option<PartialProviderConfig>,
+    vector_store: Option<ProviderConfigInput>,
 
     #[serde(default)]
-    pub llm: Option<PartialProviderConfig>,
+    llm: Option<ProviderConfigInput>,
 
     #[serde(default, alias = "historyStore")]
-    pub history_store: Option<PartialHistoryStore>,
+    history_store: Option<HistoryStoreInput>,
 
     #[serde(default, alias = "disableHistory")]
-    pub disable_history: Option<bool>,
+    disable_history: Option<bool>,
 
     #[serde(default, alias = "historyDbPath")]
-    pub history_db_path: Option<String>,
+    history_db_path: Option<String>,
 
     #[serde(default, alias = "customInstructions")]
-    pub custom_instructions: Option<String>,
+    custom_instructions: Option<String>,
 }
 
-impl PartialMemoryConfig {
-    /// Build a partial config from a JSON value (handy for FFI callers that
-    /// already hold a decoded object).
-    pub fn from_json(value: Value) -> Result<Self> {
+impl MemoryConfigInput {
+    fn from_json(value: Value) -> Result<Self> {
         serde_json::from_value(value).map_err(Mem0Error::from)
-    }
-
-    /// Build an empty partial config (everything falls back to defaults).
-    pub fn empty() -> Self {
-        Self::default()
     }
 }
 
@@ -89,10 +77,19 @@ impl PartialMemoryConfig {
 pub struct ConfigManager;
 
 impl ConfigManager {
-    /// Merge a partial user configuration over the defaults and validate it.
+    /// Merge a user configuration over the defaults and validate it.
     ///
     /// Direct equivalent of `ConfigManager.mergeConfig(userConfig)`.
-    pub fn merge_config(user: PartialMemoryConfig) -> Result<MemoryConfig> {
+    pub fn merge_config(user: MemoryConfig) -> Result<MemoryConfig> {
+        Self::merge_json(serde_json::to_value(user).map_err(Mem0Error::from)?)
+    }
+
+    /// Decode loose JSON, merge it over defaults, and validate the result.
+    pub fn merge_json(value: Value) -> Result<MemoryConfig> {
+        Self::merge_input(MemoryConfigInput::from_json(value)?)
+    }
+
+    fn merge_input(user: MemoryConfigInput) -> Result<MemoryConfig> {
         let defaults = default_memory_config();
 
         // ---- embedder ----------------------------------------------------
@@ -376,6 +373,19 @@ impl ConfigManager {
         // Equivalent to `MemoryConfigSchema.parse(mergedConfig)` in TS.
         merged.validate()?;
         Ok(merged)
+    }
+}
+
+impl MemoryConfig {
+    /// Decode a user JSON config, merge it over [`MemoryConfig::default`], and
+    /// validate the resulting canonical config.
+    pub fn from_json(value: Value) -> Result<Self> {
+        ConfigManager::merge_json(value)
+    }
+
+    /// Convenience constructor for callers that want the default config.
+    pub fn empty() -> Self {
+        Self::default()
     }
 }
 

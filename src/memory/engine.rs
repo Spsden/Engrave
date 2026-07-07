@@ -12,7 +12,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use tokio::sync::OnceCell;
 
-use crate::config::{ConfigManager, PartialMemoryConfig};
+use crate::config::ConfigManager;
 use crate::embeddings::Embedder;
 use crate::llms::{GenerateOptions, Llm, SimpleMessage};
 use crate::memory::types::{
@@ -77,16 +77,15 @@ pub struct Memory {
 }
 
 impl Memory {
-    /// Construct from a partial (user) configuration. Mirrors `new Memory(config)`.
-    pub fn new(config: PartialMemoryConfig) -> Result<Self> {
+    /// Construct from a user configuration json, merging it over defaults first.
+    pub fn new(config: MemoryConfig) -> Result<Self> {
         let merged = ConfigManager::merge_config(config)?;
         Self::from_merged(merged, None, None, None)
     }
 
-    /// Construct from a raw JSON config dict. Mirrors `Memory.fromConfig`.
+    /// Construct from a raw JSON config dict. fresh and new from a json
     pub fn from_config(value: Value) -> Result<Self> {
-        let partial = PartialMemoryConfig::from_json(value)?;
-        Self::new(partial)
+        Self::new(MemoryConfig::from_json(value)?)
     }
 
     /// Build from an already-merged config, optionally injecting providers
@@ -1609,7 +1608,7 @@ mod tests {
     fn mock_engine(llm_response: &str) -> Memory {
         // Use the real factory wiring but force mock providers and an explicit
         // dimension matching the mock embedder, so no probe call is required.
-        let partial = PartialMemoryConfig::from_json(json!({
+        let config = MemoryConfig::from_json(json!({
             "embedder": { "provider": "mock" },
             "vectorStore": {
                 "provider": "memory",
@@ -1619,7 +1618,7 @@ mod tests {
             "historyStore": { "provider": "dummy" }
         }))
         .unwrap();
-        let merged = ConfigManager::merge_config(partial).unwrap();
+        let merged = ConfigManager::merge_config(config).unwrap();
         let llm = Arc::new(MockLlm::single(llm_response.to_string()));
         let db = Arc::new(DummyHistoryManager) as Arc<dyn HistoryManager>;
         Memory::from_merged(merged, None, Some(llm), Some(db)).unwrap()

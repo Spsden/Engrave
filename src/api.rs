@@ -17,11 +17,10 @@
 
 use std::sync::Arc;
 
-use crate::config::PartialMemoryConfig;
 use crate::memory::{
     AddMemoryOptions, Entity, GetAllMemoryOptions, Memory, MessageInput, SearchMemoryOptions,
 };
-use crate::types::{MemoryItem, SearchFilters, SearchResult};
+use crate::types::{MemoryConfig, MemoryItem, SearchFilters, SearchResult};
 
 /// A memory record as seen from Dart (all FRB-friendly primitive fields).
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -80,8 +79,8 @@ impl Mem0Api {
     pub fn open(config_json: String) -> Result<Self, String> {
         let value = serde_json::from_str::<serde_json::Value>(&config_json)
             .map_err(|e| format!("invalid config JSON: {e}"))?;
-        let partial = PartialMemoryConfig::from_json(value).map_err(err_string)?;
-        let memory = Memory::new(partial).map_err(err_string)?;
+        let config = MemoryConfig::from_json(value).map_err(err_string)?;
+        let memory = Memory::new(config).map_err(err_string)?;
         Ok(Self {
             inner: Arc::new(memory),
         })

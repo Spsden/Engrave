@@ -2,21 +2,9 @@
 //!
 //! 1:1 port of: [`mem0-ts/oss/src/config/defaults.ts`](https://github.com/mem0ai/mem0/blob/main/mem0-ts/oss/src/config/defaults.ts)
 //!
-//! The only adaptation is reading `OPENAI_API_KEY` via [`std::env::var`] instead
-//! of `process.env.OPENAI_API_KEY`; the fallback to an empty string is identical.
-
 use once_cell::sync::Lazy;
 
-use crate::types::{
-    EmbeddingConfig, HistoryStoreConfig, HistoryStoreConnection, LlmConfig, MemoryConfig,
-    ModelSpec, ProviderConfig, VectorStoreConfig,
-};
-
-/// Reads the OpenAI API key from the environment, defaulting to `""` exactly
-/// like the TS `process.env.OPENAI_API_KEY || ""`.
-fn openai_api_key() -> String {
-    std::env::var("OPENAI_API_KEY").unwrap_or_default()
-}
+use crate::types::MemoryConfig;
 
 /// The fully-resolved default configuration, equivalent to
 /// `DEFAULT_MEMORY_CONFIG` in the TS source.
@@ -25,46 +13,7 @@ fn openai_api_key() -> String {
 /// re-evaluated if the env var is set later in the same process — matching TS
 /// semantics where the constant is evaluated at module load).
 pub fn default_memory_config() -> MemoryConfig {
-    let api_key = openai_api_key();
-    MemoryConfig {
-        version: Some(DEFAULT_VERSION.to_string()),
-        embedder: ProviderConfig {
-            provider: "openai".to_string(),
-            config: EmbeddingConfig {
-                api_key: Some(api_key.clone()),
-                model: Some(ModelSpec::Named("text-embedding-3-small".to_string())),
-                ..Default::default()
-            },
-        },
-        vector_store: ProviderConfig {
-            provider: "memory".to_string(),
-            config: VectorStoreConfig {
-                collection_name: Some("memories".to_string()),
-                dimension: Some(1536),
-                ..Default::default()
-            },
-        },
-        llm: ProviderConfig {
-            provider: "openai".to_string(),
-            config: LlmConfig {
-                base_url: Some("https://api.openai.com/v1".to_string()),
-                api_key: Some(api_key),
-                model: Some(ModelSpec::Named("gpt-5-mini".to_string())),
-                model_properties: None,
-                ..Default::default()
-            },
-        },
-        history_store: Some(HistoryStoreConfig {
-            provider: "sqlite".to_string(),
-            config: HistoryStoreConnection {
-                history_db_path: Some("memory.db".to_string()),
-                ..Default::default()
-            },
-        }),
-        disable_history: Some(false),
-        history_db_path: Some("memory.db".to_string()),
-        custom_instructions: None,
-    }
+    MemoryConfig::default()
 }
 
 /// The version string baked into the default config.

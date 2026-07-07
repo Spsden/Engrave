@@ -52,7 +52,7 @@ pub mod vector_stores;
 
 // Public re-exports mirroring `oss/src/index.ts` `export *` statements,
 // so downstream crates can `use mem0::{MemoryConfig, MemoryItem, ...}`.
-pub use config::{ConfigManager, PartialMemoryConfig};
+pub use config::ConfigManager;
 pub use embeddings::Embedder;
 pub use llms::Llm;
 pub use storage::HistoryManager;

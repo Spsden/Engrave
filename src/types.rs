@@ -251,7 +251,7 @@ pub struct LlmConfig {
 }
 
 /// Top-level memory configuration (mirrors `MemoryConfig`).
-#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct MemoryConfig {
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub version: Option<String>,
@@ -283,6 +283,50 @@ pub struct MemoryConfig {
         default
     )]
     pub custom_instructions: Option<String>,
+}
+
+impl Default for MemoryConfig {
+    fn default() -> Self {
+        let api_key = std::env::var("OPENAI_API_KEY").unwrap_or_default();
+        Self {
+            version: Some("v1.1".to_string()),
+            embedder: ProviderConfig {
+                provider: "openai".to_string(),
+                config: EmbeddingConfig {
+                    api_key: Some(api_key.clone()),
+                    model: Some(ModelSpec::Named("text-embedding-3-small".to_string())),
+                    ..Default::default()
+                },
+            },
+            vector_store: ProviderConfig {
+                provider: "memory".to_string(),
+                config: VectorStoreConfig {
+                    collection_name: Some("memories".to_string()),
+                    dimension: Some(1536),
+                    ..Default::default()
+                },
+            },
+            llm: ProviderConfig {
+                provider: "openai".to_string(),
+                config: LlmConfig {
+                    base_url: Some("https://api.openai.com/v1".to_string()),
+                    api_key: Some(api_key),
+                    model: Some(ModelSpec::Named("gpt-5-mini".to_string())),
+                    ..Default::default()
+                },
+            },
+            history_store: Some(HistoryStoreConfig {
+                provider: "sqlite".to_string(),
+                config: HistoryStoreConnection {
+                    history_db_path: Some("memory.db".to_string()),
+                    ..Default::default()
+                },
+            }),
+            disable_history: Some(false),
+            history_db_path: Some("memory.db".to_string()),
+            custom_instructions: None,
+        }
+    }
 }
 
 /// Generic `{ provider, config }` wrapper used by every sub-config block.
