@@ -524,15 +524,17 @@ mod tests {
     }
 
     #[test]
-    fn config_validate_rejects_missing_providers() {
+    fn default_config_is_valid() {
+        let cfg = MemoryConfig::default();
+        cfg.validate().unwrap();
+    }
+
+    #[test]
+    fn config_validate_rejects_blank_providers() {
         let mut cfg = MemoryConfig::default();
+        cfg.embedder.provider = " ".into();
         let err = cfg.validate().unwrap_err();
         assert!(err.to_string().contains("embedder.provider"));
-
-        cfg.embedder.provider = "openai".into();
-        cfg.vector_store.provider = "memory".into();
-        cfg.llm.provider = "openai".into();
-        cfg.validate().unwrap();
     }
 
     #[test]

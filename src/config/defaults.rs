@@ -59,9 +59,9 @@ mod tests {
 
     #[test]
     fn openai_key_defaults_to_empty_when_unset() {
-        // NOTE: we cannot reliably mutate the process env in a parallel test
-        // suite, so only assert the "unset → empty" contract via the helper.
         std::env::remove_var("OPENAI_API_KEY");
-        assert_eq!(openai_api_key(), "");
+        let cfg = default_memory_config();
+        assert_eq!(cfg.embedder.config.api_key.as_deref(), Some(""));
+        assert_eq!(cfg.llm.config.api_key.as_deref(), Some(""));
     }
 }

@@ -12,7 +12,6 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use tokio::sync::OnceCell;
 
-use crate::config::ConfigManager;
 use crate::embeddings::Embedder;
 use crate::llms::{GenerateOptions, Llm, SimpleMessage};
 use crate::memory::types::{
@@ -77,63 +76,55 @@ pub struct Memory {
 }
 
 impl Memory {
-    /// Construct from a user configuration json, merging it over defaults first.
+    /// Construct from a typed config object. Missing fields are filled from
+    /// [`MemoryConfig::default`].
     pub fn new(config: MemoryConfig) -> Result<Self> {
-        let merged = ConfigManager::merge_config(config)?;
-        Self::from_merged(merged, None, None, None)
+        Self::build(config.with_defaults()?, None, None, None)
     }
 
-    /// Construct from a raw JSON config dict. fresh and new from a json
+    /// Construct from a raw JSON config object. Missing fields are filled from
+    /// [`MemoryConfig::default`].
     pub fn from_config(value: Value) -> Result<Self> {
-        Self::new(MemoryConfig::from_json(value)?)
+        Self::build(MemoryConfig::from_json(value)?, None, None, None)
     }
 
-    /// Build from an already-merged config, optionally injecting providers
-    /// (used by tests and benchmarks to wire mock LLM/embedder and a chosen
-    /// history store; also a dependency-injection seam for FFI embedders).
-    pub fn from_merged(
+    fn build(
         config: MemoryConfig,
-        inject_embedder: Option<Arc<dyn Embedder>>,
-        inject_llm: Option<Arc<dyn Llm>>,
-        inject_db: Option<Arc<dyn HistoryManager>>,
+        embedder: Option<Arc<dyn Embedder>>,
+        llm: Option<Arc<dyn Llm>>,
+        db: Option<Arc<dyn HistoryManager>>,
     ) -> Result<Self> {
-        let embedder = inject_embedder.unwrap_or_else(|| {
-            Arc::from(
-                EmbedderFactory::create(&config.embedder.provider, config.embedder.config.clone())
-                    .expect("embedder factory failed"),
-            )
-        });
-        let llm = inject_llm.unwrap_or_else(|| {
-            Arc::from(
-                LlmFactory::create(&config.llm.provider, config.llm.config.clone())
-                    .expect("LLM factory failed"),
-            )
-        });
-        let db = inject_db.unwrap_or_else(|| {
-            let hs =
-                config
-                    .history_store
-                    .clone()
-                    .unwrap_or_else(|| crate::types::HistoryStoreConfig {
-                        provider: "sqlite".into(),
-                        config: crate::types::HistoryStoreConnection {
-                            history_db_path: Some("memory.db".into()),
-                            ..Default::default()
-                        },
-                    });
-            Arc::from(
-                HistoryManagerFactory::create(&hs.provider, &hs).expect("history factory failed"),
-            )
-        });
+        let embedder = match embedder {
+            Some(embedder) => embedder,
+            None => Arc::from(EmbedderFactory::create(
+                &config.embedder.provider,
+                config.embedder.config.clone(),
+            )?),
+        };
+        let llm = match llm {
+            Some(llm) => llm,
+            None => Arc::from(LlmFactory::create(
+                &config.llm.provider,
+                config.llm.config.clone(),
+            )?),
+        };
+        let db = match db {
+            Some(db) => db,
+            None => {
+                let hs = config.history_store.as_ref().ok_or_else(|| {
+                    Mem0Error::config("`historyStore` is required after defaults are applied")
+                })?;
+                Arc::from(HistoryManagerFactory::create(&hs.provider, hs)?)
+            }
+        };
 
+        let custom_instructions = config.custom_instructions.clone();
         let collection_name = config.vector_store.config.collection_name.clone();
         let api_version = config.version.clone().unwrap_or_else(|| "v1.0".to_string());
 
-        // If the user didn't pin a dimension, we leave it unset so the
-        // auto-initializer can probe the embedder for it.
         Ok(Self {
             config,
-            custom_instructions: None,
+            custom_instructions,
             embedder,
             llm,
             db,
@@ -144,6 +135,15 @@ impl Memory {
             vector_store: OnceCell::new(),
             entity_store: OnceCell::new(),
         })
+    }
+
+    #[cfg(test)]
+    fn with_test_dependencies(
+        config: MemoryConfig,
+        llm: Arc<dyn Llm>,
+        db: Arc<dyn HistoryManager>,
+    ) -> Result<Self> {
+        Self::build(config.with_defaults()?, None, Some(llm), Some(db))
     }
 
     /// Expose the merged configuration (read-only).
@@ -1618,10 +1618,9 @@ mod tests {
             "historyStore": { "provider": "dummy" }
         }))
         .unwrap();
-        let merged = ConfigManager::merge_config(config).unwrap();
         let llm = Arc::new(MockLlm::single(llm_response.to_string()));
         let db = Arc::new(DummyHistoryManager) as Arc<dyn HistoryManager>;
-        Memory::from_merged(merged, None, Some(llm), Some(db)).unwrap()
+        Memory::with_test_dependencies(config, llm, db).unwrap()
     }
 
     fn user_filter(id: &str) -> SearchFilters {

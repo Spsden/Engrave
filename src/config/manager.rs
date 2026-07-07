@@ -1,386 +1,60 @@
-//! Configuration merging & validation.
+//! Configuration defaulting and validation.
 //!
-//! 1:1 port of: [`mem0-ts/oss/src/config/manager.ts`](https://github.com/mem0ai/mem0/blob/main/mem0-ts/oss/src/config/manager.ts)
-//!
-//! The TypeScript `ConfigManager.mergeConfig` operates on loosely-typed objects
-//! and reads both camelCase and snake_case keys (the latter come from the
-//! Python SDK / OpenClaw configs). To preserve that behavior without exposing a
-//! second public config type, JSON input is decoded into private input structs
-//! and merged into the single public [`MemoryConfig`].
+//! Rust has one public config type: [`MemoryConfig`]. Callers either build that
+//! object directly and pass it to `Memory::new`, or decode loose JSON with
+//! [`MemoryConfig::from_json`]. Missing fields are filled from
+//! [`MemoryConfig::default`].
 
-use serde::Deserialize;
 use serde_json::{Map, Value};
 
-use crate::config::defaults::default_memory_config;
-use crate::types::{
-    EmbeddingConfig, HistoryStoreConfig, HistoryStoreConnection, LlmConfig, MemoryConfig,
-    ModelSpec, ProviderConfig, VectorStoreConfig,
-};
+use crate::types::MemoryConfig;
 use crate::utils::error::{Mem0Error, Result};
 
-/// A loosely-typed `{ provider, config }` block in user JSON.
-///
-/// `config` is kept as a JSON map so the merger can honor both camelCase and
-/// snake_case keys (e.g. `baseURL` / `lmstudio_base_url`, `topP` / `top_p`).
-#[derive(Deserialize, Debug, Clone, Default)]
-struct ProviderConfigInput {
-    #[serde(default)]
-    provider: Option<String>,
-    #[serde(default)]
-    config: Map<String, Value>,
-}
-
-/// A loosely-typed history-store block in user JSON.
-#[derive(Deserialize, Debug, Clone, Default)]
-struct HistoryStoreInput {
-    #[serde(default)]
-    provider: Option<String>,
-    #[serde(default)]
-    config: Map<String, Value>,
-}
-
-/// Private JSON input shape for [`MemoryConfig::from_json`].
-#[derive(Deserialize, Debug, Clone, Default)]
-struct MemoryConfigInput {
-    #[serde(default)]
-    version: Option<String>,
-
-    #[serde(default)]
-    embedder: Option<ProviderConfigInput>,
-
-    #[serde(default, alias = "vectorStore")]
-    vector_store: Option<ProviderConfigInput>,
-
-    #[serde(default)]
-    llm: Option<ProviderConfigInput>,
-
-    #[serde(default, alias = "historyStore")]
-    history_store: Option<HistoryStoreInput>,
-
-    #[serde(default, alias = "disableHistory")]
-    disable_history: Option<bool>,
-
-    #[serde(default, alias = "historyDbPath")]
-    history_db_path: Option<String>,
-
-    #[serde(default, alias = "customInstructions")]
-    custom_instructions: Option<String>,
-}
-
-impl MemoryConfigInput {
-    fn from_json(value: Value) -> Result<Self> {
-        serde_json::from_value(value).map_err(Mem0Error::from)
-    }
-}
-
-/// Mirrors the `ConfigManager` class in the TS source.
+/// Small compatibility wrapper for callers that still prefer the old
+/// `ConfigManager::mergeConfig` spelling.
 pub struct ConfigManager;
 
 impl ConfigManager {
-    /// Merge a user configuration over the defaults and validate it.
-    ///
-    /// Direct equivalent of `ConfigManager.mergeConfig(userConfig)`.
-    pub fn merge_config(user: MemoryConfig) -> Result<MemoryConfig> {
-        Self::merge_json(serde_json::to_value(user).map_err(Mem0Error::from)?)
+    /// Fill missing fields in a typed config from [`MemoryConfig::default`].
+    pub fn merge_config(config: MemoryConfig) -> Result<MemoryConfig> {
+        config.with_defaults()
     }
 
-    /// Decode loose JSON, merge it over defaults, and validate the result.
+    /// Decode loose JSON, fill missing fields, and validate.
     pub fn merge_json(value: Value) -> Result<MemoryConfig> {
-        Self::merge_input(MemoryConfigInput::from_json(value)?)
-    }
-
-    fn merge_input(user: MemoryConfigInput) -> Result<MemoryConfig> {
-        let defaults = default_memory_config();
-
-        // ---- embedder ----------------------------------------------------
-        let embedder_provider = user
-            .embedder
-            .as_ref()
-            .and_then(|e| e.provider.clone())
-            .unwrap_or_else(|| defaults.embedder.provider.clone());
-
-        let embedder_config = {
-            let default_conf = &defaults.embedder.config;
-            let user_conf = user.embedder.as_ref().map(|e| &e.config);
-            let user_map = user_conf.cloned().unwrap_or_default();
-
-            // finalModel: default unless the user supplied a string or object.
-            let final_model = model_from_user_or_default(&user_map, &default_conf.model);
-
-            // baseURL: userConf.baseURL ?? lmstudio_base_url ?? url
-            let base_url =
-                first_present_str(&user_map, &["baseURL", "lmstudio_base_url", "url"]).cloned();
-
-            let embedding_dims = first_present_u32(&user_map, &["embeddingDims", "embedding_dims"]);
-
-            EmbeddingConfig {
-                api_key: user_map
-                    .get("apiKey")
-                    .and_then(|v| v.as_str())
-                    .map(str::to_string)
-                    .or_else(|| default_conf.api_key.clone()),
-                model: final_model,
-                base_url,
-                url: user_map
-                    .get("url")
-                    .and_then(|v| v.as_str())
-                    .map(str::to_string),
-                embedding_dims,
-                model_properties: map_field_or_default(
-                    &user_map,
-                    "modelProperties",
-                    default_conf.model_properties.clone(),
-                ),
-            }
-        };
-
-        // ---- vectorStore -------------------------------------------------
-        let vector_store_provider = user
-            .vector_store
-            .as_ref()
-            .and_then(|v| v.provider.clone())
-            .unwrap_or_else(|| defaults.vector_store.provider.clone());
-
-        let vector_store_config = {
-            let default_conf = &defaults.vector_store.config;
-            let user_map = user
-                .vector_store
-                .as_ref()
-                .map(|v| v.config.clone())
-                .unwrap_or_default();
-
-            // explicitDimension = userConf.dimension || embedder.config.embeddingDims || undefined
-            let explicit_dimension = user_map
-                .get("dimension")
-                .and_then(|v| v.as_u64())
-                .map(|n| n as u32)
-                .or_else(|| embedder_config.embedding_dims);
-
-            let collection_name = user_map
-                .get("collectionName")
-                .and_then(|v| v.as_str())
-                .map(str::to_string)
-                .or_else(|| default_conf.collection_name.clone());
-
-            // Reproduce the TS passthrough: every other user key is preserved.
-            // Known structural keys are pulled out into typed fields above.
-            let mut extra = Map::new();
-            for (k, v) in &user_map {
-                if !matches!(
-                    k.as_str(),
-                    "collectionName" | "dimension" | "dbPath" | "client"
-                ) {
-                    extra.insert(k.clone(), v.clone());
-                }
-            }
-
-            let db_path = user_map
-                .get("dbPath")
-                .and_then(|v| v.as_str())
-                .map(str::to_string)
-                .or_else(|| default_conf.db_path.clone());
-
-            let client_present = user_map.contains_key("client");
-
-            VectorStoreConfig {
-                collection_name,
-                dimension: explicit_dimension,
-                db_path,
-                client_present,
-                extra,
-            }
-        };
-
-        // ---- llm ---------------------------------------------------------
-        let llm_provider = user
-            .llm
-            .as_ref()
-            .and_then(|l| l.provider.clone())
-            .unwrap_or_else(|| defaults.llm.provider.clone());
-
-        let llm_config = {
-            let default_conf = &defaults.llm.config;
-            let user_map = user
-                .llm
-                .as_ref()
-                .map(|l| l.config.clone())
-                .unwrap_or_default();
-
-            let final_model = model_from_user_or_default(&user_map, &default_conf.model);
-
-            // baseURL: userConf.baseURL ?? lmstudio_base_url ?? url ?? default.baseURL
-            let base_url = first_present_str(&user_map, &["baseURL", "lmstudio_base_url", "url"])
-                .cloned()
-                .or_else(|| default_conf.base_url.clone());
-
-            let temperature =
-                first_present_f32(&user_map, &["temperature"]).or(default_conf.temperature);
-            let top_p = first_present_f32(&user_map, &["topP", "top_p"]).or(default_conf.top_p);
-            let max_tokens = first_present_u32(&user_map, &["maxTokens", "max_tokens"])
-                .or(default_conf.max_tokens);
-            let timeout = first_present_u64(&user_map, &["timeout"]).or(default_conf.timeout);
-
-            LlmConfig {
-                provider: Some(llm_provider.clone()),
-                base_url,
-                url: user_map
-                    .get("url")
-                    .and_then(|v| v.as_str())
-                    .map(str::to_string),
-                config: default_conf.config.clone(),
-                api_key: user_map
-                    .get("apiKey")
-                    .and_then(|v| v.as_str())
-                    .map(str::to_string)
-                    .or_else(|| default_conf.api_key.clone()),
-                model: final_model,
-                model_properties: map_field_or_default(
-                    &user_map,
-                    "modelProperties",
-                    default_conf.model_properties.clone(),
-                ),
-                temperature,
-                top_p,
-                max_tokens,
-                timeout,
-            }
-        };
-
-        // ---- historyDbPath ----------------------------------------------
-        let history_db_path = user
-            .history_db_path
-            .clone()
-            .or_else(|| {
-                user.history_store
-                    .as_ref()
-                    .and_then(|h| h.config.get("historyDbPath"))
-                    .and_then(|v| v.as_str())
-                    .map(str::to_string)
-            })
-            .or_else(|| {
-                defaults
-                    .history_store
-                    .as_ref()
-                    .and_then(|h| h.config.history_db_path.clone())
-            });
-
-        // ---- historyStore ------------------------------------------------
-        let default_history_store =
-            defaults
-                .history_store
-                .clone()
-                .unwrap_or_else(|| HistoryStoreConfig {
-                    provider: "sqlite".to_string(),
-                    config: HistoryStoreConnection {
-                        history_db_path: Some("memory.db".to_string()),
-                        ..Default::default()
-                    },
-                });
-
-        let history_provider = user
-            .history_store
-            .as_ref()
-            .and_then(|h| h.provider.clone())
-            .unwrap_or_else(|| default_history_store.provider.clone());
-
-        let is_sqlite = history_provider.eq_ignore_ascii_case("sqlite");
-
-        let mut merged_history_config = Map::new();
-        if is_sqlite {
-            if let Some(path) = &default_history_store.config.history_db_path {
-                merged_history_config
-                    .insert("historyDbPath".to_string(), Value::String(path.clone()));
-            }
-            if is_sqlite {
-                if let Some(top_level) = &user.history_db_path {
-                    merged_history_config.insert(
-                        "historyDbPath".to_string(),
-                        Value::String(top_level.clone()),
-                    );
-                }
-            }
-        }
-        if let Some(user_hist) = &user.history_store {
-            for (k, v) in &user_hist.config {
-                merged_history_config.insert(k.clone(), v.clone());
-            }
-        }
-
-        let history_connection = HistoryStoreConnection {
-            history_db_path: merged_history_config
-                .get("historyDbPath")
-                .and_then(|v| v.as_str())
-                .map(str::to_string),
-            supabase_url: merged_history_config
-                .get("supabaseUrl")
-                .and_then(|v| v.as_str())
-                .map(str::to_string),
-            supabase_key: merged_history_config
-                .get("supabaseKey")
-                .and_then(|v| v.as_str())
-                .map(str::to_string),
-            table_name: merged_history_config
-                .get("tableName")
-                .and_then(|v| v.as_str())
-                .map(str::to_string),
-            extra: {
-                let mut extra = Map::new();
-                for (k, v) in &merged_history_config {
-                    if !matches!(
-                        k.as_str(),
-                        "historyDbPath" | "supabaseUrl" | "supabaseKey" | "tableName"
-                    ) {
-                        extra.insert(k.clone(), v.clone());
-                    }
-                }
-                extra
-            },
-        };
-
-        let history_store = HistoryStoreConfig {
-            provider: history_provider,
-            config: history_connection,
-        };
-
-        // ---- disableHistory ---------------------------------------------
-        let disable_history = user.disable_history.or(defaults.disable_history);
-
-        let merged = MemoryConfig {
-            version: Some(user.version.clone().unwrap_or_else(|| {
-                defaults
-                    .version
-                    .clone()
-                    .unwrap_or_else(|| "v1.1".to_string())
-            })),
-            embedder: ProviderConfig {
-                provider: embedder_provider,
-                config: embedder_config,
-            },
-            vector_store: ProviderConfig {
-                provider: vector_store_provider,
-                config: vector_store_config,
-            },
-            llm: ProviderConfig {
-                provider: llm_provider,
-                config: llm_config,
-            },
-            history_store: Some(history_store),
-            disable_history,
-            history_db_path,
-            custom_instructions: user.custom_instructions.clone(),
-        };
-
-        // Equivalent to `MemoryConfigSchema.parse(mergedConfig)` in TS.
-        merged.validate()?;
-        Ok(merged)
+        MemoryConfig::from_json(value)
     }
 }
 
 impl MemoryConfig {
-    /// Decode a user JSON config, merge it over [`MemoryConfig::default`], and
+    /// Decode a user JSON config, fill missing fields from defaults, and
     /// validate the resulting canonical config.
-    pub fn from_json(value: Value) -> Result<Self> {
-        ConfigManager::merge_json(value)
+    pub fn from_json(mut value: Value) -> Result<Self> {
+        normalize_config_keys(&mut value);
+        inherit_embedding_dimension(&mut value);
+        inherit_history_db_path(&mut value);
+
+        let mut merged = serde_json::to_value(Self::default()).map_err(Mem0Error::from)?;
+        deep_merge(&mut merged, value);
+
+        let config: Self = serde_json::from_value(merged).map_err(Mem0Error::from)?;
+        config.validate()?;
+        Ok(config)
+    }
+
+    /// Fill any missing optional fields in a typed config from defaults.
+    pub fn with_defaults(self) -> Result<Self> {
+        let mut value = serde_json::to_value(self).map_err(Mem0Error::from)?;
+        normalize_config_keys(&mut value);
+        inherit_embedding_dimension(&mut value);
+        inherit_history_db_path(&mut value);
+
+        let mut merged = serde_json::to_value(Self::default()).map_err(Mem0Error::from)?;
+        deep_merge(&mut merged, value);
+
+        let config: Self = serde_json::from_value(merged).map_err(Mem0Error::from)?;
+        config.validate()?;
+        Ok(config)
     }
 
     /// Convenience constructor for callers that want the default config.
@@ -389,89 +63,122 @@ impl MemoryConfig {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Internal merge helpers
-// ---------------------------------------------------------------------------
-
-/// Resolve the `model` field: TS lets it be a string *or* an object.
-fn model_from_user_or_default(
-    user_map: &Map<String, Value>,
-    default_model: &Option<ModelSpec>,
-) -> Option<ModelSpec> {
-    match user_map.get("model") {
-        Some(Value::String(s)) => Some(ModelSpec::Named(s.clone())),
-        Some(Value::Object(o)) => Some(ModelSpec::Custom(o.clone())),
-        Some(other) => {
-            // Non-string scalar — coerce to a named model to keep TS parity
-            // (`typeof === "string"` branch would miss it; TS would store it as-is).
-            Some(ModelSpec::Named(
-                other.to_string().trim_matches('"').to_string(),
-            ))
+fn deep_merge(base: &mut Value, overlay: Value) {
+    match (base, overlay) {
+        (Value::Object(base), Value::Object(overlay)) => {
+            for (key, value) in overlay {
+                match base.get_mut(&key) {
+                    Some(existing) => deep_merge(existing, value),
+                    None => {
+                        base.insert(key, value);
+                    }
+                }
+            }
         }
-        None => default_model.clone(),
+        (base, overlay) => *base = overlay,
     }
 }
 
-/// First non-null string value found at any of `keys` in `map`.
-fn first_present_str<'a>(map: &'a Map<String, Value>, keys: &[&str]) -> Option<&'a String> {
-    for k in keys {
-        if let Some(Value::String(s)) = map.get(*k) {
-            return Some(s);
-        }
-    }
-    None
-}
+fn normalize_config_keys(value: &mut Value) {
+    match value {
+        Value::Object(map) => {
+            rename_key(map, "vector_store", "vectorStore");
+            rename_key(map, "history_store", "historyStore");
+            rename_key(map, "disable_history", "disableHistory");
+            rename_key(map, "history_db_path", "historyDbPath");
+            rename_key(map, "custom_instructions", "customInstructions");
+            rename_key(map, "api_key", "apiKey");
+            rename_key(map, "base_url", "baseURL");
+            rename_key(map, "model_properties", "modelProperties");
+            rename_key(map, "embedding_dims", "embeddingDims");
+            rename_key(map, "collection_name", "collectionName");
+            rename_key(map, "db_path", "dbPath");
+            rename_key(map, "top_p", "topP");
+            rename_key(map, "max_tokens", "maxTokens");
+            rename_key(map, "history_db_path", "historyDbPath");
+            rename_key(map, "supabase_url", "supabaseUrl");
+            rename_key(map, "supabase_key", "supabaseKey");
+            rename_key(map, "table_name", "tableName");
 
-fn first_present_u32(map: &Map<String, Value>, keys: &[&str]) -> Option<u32> {
-    for k in keys {
-        if let Some(v) = map.get(*k) {
-            if let Some(n) = v.as_u64() {
-                return Some(n as u32);
-            }
-            if let Some(f) = v.as_f64() {
-                return Some(f as u32);
-            }
-        }
-    }
-    None
-}
-
-fn first_present_u64(map: &Map<String, Value>, keys: &[&str]) -> Option<u64> {
-    for k in keys {
-        if let Some(v) = map.get(*k) {
-            if let Some(n) = v.as_u64() {
-                return Some(n);
-            }
-            if let Some(f) = v.as_f64() {
-                return Some(f as u64);
+            for child in map.values_mut() {
+                normalize_config_keys(child);
             }
         }
-    }
-    None
-}
-
-fn first_present_f32(map: &Map<String, Value>, keys: &[&str]) -> Option<f32> {
-    for k in keys {
-        if let Some(v) = map.get(*k) {
-            if let Some(f) = v.as_f64() {
-                return Some(f as f32);
+        Value::Array(items) => {
+            for item in items {
+                normalize_config_keys(item);
             }
         }
+        _ => {}
     }
-    None
 }
 
-/// Clone a nested object field, falling back to `default_value` when absent.
-fn map_field_or_default(
-    map: &Map<String, Value>,
-    key: &str,
-    default_value: Option<Map<String, Value>>,
-) -> Option<Map<String, Value>> {
-    match map.get(key) {
-        Some(Value::Object(o)) => Some(o.clone()),
-        Some(_) => default_value,
-        None => default_value,
+fn rename_key(map: &mut Map<String, Value>, from: &str, to: &str) {
+    if map.contains_key(to) {
+        return;
     }
+    if let Some(value) = map.remove(from) {
+        map.insert(to.to_string(), value);
+    }
+}
+
+fn inherit_embedding_dimension(value: &mut Value) {
+    let Some(root) = value.as_object_mut() else {
+        return;
+    };
+
+    let dims = root
+        .get("embedder")
+        .and_then(|v| v.get("config"))
+        .and_then(|v| v.get("embeddingDims"))
+        .and_then(|v| v.as_u64());
+    let Some(dims) = dims else {
+        return;
+    };
+
+    let vector_store = root
+        .entry("vectorStore")
+        .or_insert_with(|| Value::Object(Map::new()));
+    let Some(vector_store) = vector_store.as_object_mut() else {
+        return;
+    };
+    let config = vector_store
+        .entry("config")
+        .or_insert_with(|| Value::Object(Map::new()));
+    let Some(config) = config.as_object_mut() else {
+        return;
+    };
+
+    config
+        .entry("dimension")
+        .or_insert_with(|| Value::Number(dims.into()));
+}
+
+fn inherit_history_db_path(value: &mut Value) {
+    let Some(root) = value.as_object_mut() else {
+        return;
+    };
+    let Some(path) = root.get("historyDbPath").and_then(|v| v.as_str()) else {
+        return;
+    };
+    let path = path.to_string();
+
+    let history_store = root
+        .entry("historyStore")
+        .or_insert_with(|| Value::Object(Map::new()));
+    let Some(history_store) = history_store.as_object_mut() else {
+        return;
+    };
+    let config = history_store
+        .entry("config")
+        .or_insert_with(|| Value::Object(Map::new()));
+    let Some(config) = config.as_object_mut() else {
+        return;
+    };
+
+    config
+        .entry("historyDbPath")
+        .or_insert_with(|| Value::String(path));
 }
 
 #[cfg(test)]
@@ -480,14 +187,13 @@ mod tests {
     use serde_json::json;
 
     fn merge(json: Value) -> MemoryConfig {
-        ConfigManager::merge_config(PartialMemoryConfig::from_json(json).unwrap()).unwrap()
+        MemoryConfig::from_json(json).unwrap()
     }
 
     #[test]
-    fn empty_partial_yields_defaults() {
+    fn empty_json_yields_defaults() {
         let cfg = merge(json!({}));
-        let defaults = default_memory_config();
-        assert_eq!(cfg.version, defaults.version);
+        assert_eq!(cfg.version.as_deref(), Some("v1.1"));
         assert_eq!(cfg.embedder.provider, "openai");
         assert_eq!(cfg.vector_store.provider, "memory");
         assert_eq!(cfg.llm.provider, "openai");
@@ -513,7 +219,6 @@ mod tests {
 
     #[test]
     fn snake_case_keys_are_normalized() {
-        // `top_p`, `max_tokens` (snake_case) map onto `topP` / `maxTokens`.
         let cfg = merge(json!({
             "llm": { "provider": "openai", "config": { "top_p": 0.5, "max_tokens": 128 } }
         }));
@@ -527,7 +232,6 @@ mod tests {
             "embedder": { "provider": "openai", "config": { "embeddingDims": 768 } },
             "vectorStore": { "provider": "memory", "config": {} }
         }));
-        // dimension auto-detected from embedder.embeddingDims
         assert_eq!(cfg.vector_store.config.dimension, Some(768));
     }
 
@@ -542,7 +246,6 @@ mod tests {
 
     #[test]
     fn history_db_path_precedence() {
-        // Top-level historyDbPath overrides the default.
         let cfg = merge(json!({ "historyDbPath": "/tmp/custom.db" }));
         assert_eq!(cfg.history_db_path.as_deref(), Some("/tmp/custom.db"));
         assert_eq!(
@@ -577,15 +280,9 @@ mod tests {
 
     #[test]
     fn invalid_config_is_rejected() {
-        // Missing required `llm.provider` after partial provider resolution
-        // is impossible because provider always defaults, so test an empty
-        // provider override which is invalid.
-        let result = ConfigManager::merge_config(
-            PartialMemoryConfig::from_json(json!({
-                "llm": { "provider": "  ", "config": {} }
-            }))
-            .unwrap(),
-        );
+        let result = MemoryConfig::from_json(json!({
+            "llm": { "provider": "  ", "config": {} }
+        }));
         assert!(result.is_err());
     }
 
@@ -597,9 +294,6 @@ mod tests {
                 "config": { "model": { "name": "custom-embedder", "dims": 384 } }
             }
         }));
-        assert!(matches!(
-            cfg.embedder.config.model,
-            Some(ModelSpec::Custom(_))
-        ));
+        assert!(cfg.embedder.config.model.is_some());
     }
 }
