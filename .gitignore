@@ -1,0 +1,81 @@
+# ── Rust ─────────────────────────────────────────────
+/target/
+**/target/
+*.rs.bk
+*.rlib
+*.so
+*.dylib
+*.dll
+
+# Cargo lock — keep for binaries, ignore for libraries.
+# This crate is primarily a library (rlib/cdylib/staticlib),
+# so uncomment the next line to follow the library convention:
+# Cargo.lock
+
+# ── Criterion benchmarks ─────────────────────────────
+/target/criterion/
+
+# ── Flutter / Dart (flutter_rust_bridge) ─────────────
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub-cache/
+.pub/
+/build/
+**/build/
+*.dart_tool/
+.fvm/
+coverage/
+
+# Flutter generated
+**/generated_plugin_registrant.dart
+**/.flutter-plugins
+**/.flutter-plugins-dependencies
+
+# iOS / macOS (Flutter)
+**/Flutter/ephemeral/
+**/Flutter/flutter_export_environment.sh
+**/Flutter/Generated.xcconfig
+**/Pods/
+**/.symlinks/
+**/ServiceDefinitions.json
+**/xcuserdata/
+*.xcuserstate
+*.xcworkspace/contents.xcworkspacedata
+
+# ── Editor / IDE ─────────────────────────────────────
+.idea/
+*.iml
+.vscode/
+*.swp
+*.swo
+*~
+.fleet/
+.helix/
+
+# Rust-analyzer / flycheck
+**/.rustc_info.json
+
+# ── OS ───────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+ehthumbs.db
+desktop.ini
+
+# ── Environment & secrets ────────────────────────────
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets.toml
+
+# ── Logs & temp ──────────────────────────────────────
+*.log
+logs/
+*.tmp
+tmp/
+
+# ── Local test data (adjust if you want to track these)
+/locomo10.json
