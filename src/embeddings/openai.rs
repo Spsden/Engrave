@@ -2,9 +2,9 @@
 //!
 //! 1:1 port of: [`mem0-ts/oss/src/embeddings/openai.ts`](https://github.com/mem0ai/mem0/blob/main/mem0-ts/oss/src/embeddings/openai.ts)
 //!
-//! Speaks the standard OpenAI `/v1/embeddings` schema, so any compatible
-//! endpoint works by setting `base_url`: OpenAI, Ollama (`/v1`), LMStudio
-//! (`/v1`), vLLM, LocalAI, OpenRouter, Google's Gemini OpenAI-compat endpoint, etc.
+//! Speaks the standard OpenAI `/v1/embeddings` schema, so compatible endpoints
+//! work by setting `base_url`: OpenAI, Ollama (`/v1`), vLLM, LocalAI,
+//! OpenRouter, Google's Gemini OpenAI-compat endpoint, etc.
 
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
@@ -14,8 +14,6 @@ use crate::embeddings::Embedder;
 use crate::types::EmbeddingConfig;
 use crate::utils::error::{Mem0Error, Result};
 
-const DEFAULT_BASE_URL: &str = "https://api.openai.com/v1";
-const DEFAULT_MODEL: &str = "text-embedding-3-small";
 const MAX_BATCH: usize = 100;
 
 /// OpenAI-compatible embedder (mirrors `OpenAIEmbedder`).
@@ -35,14 +33,14 @@ impl OpenAiEmbedder {
             .base_url
             .clone()
             .or_else(|| config.url.clone())
-            .unwrap_or_else(|| DEFAULT_BASE_URL.to_string())
+            .ok_or_else(|| Mem0Error::config("`embedder.config.base_url` is required"))?
             .trim_end_matches('/')
             .to_string();
         let model = config
             .model
             .as_ref()
             .and_then(|m| m.name())
-            .unwrap_or(DEFAULT_MODEL)
+            .ok_or_else(|| Mem0Error::config("`embedder.config.model` is required"))?
             .to_string();
 
         let mut builder = reqwest::Client::builder();
@@ -139,11 +137,9 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn builds_with_defaults() {
-        let e = OpenAiEmbedder::new(&EmbeddingConfig::default()).unwrap();
-        assert_eq!(e.base_url, DEFAULT_BASE_URL);
-        assert_eq!(e.model, DEFAULT_MODEL);
-        assert!(e.api_key.is_none());
+    fn rejects_missing_required_config() {
+        let err = OpenAiEmbedder::new(&EmbeddingConfig::default()).unwrap_err();
+        assert!(err.to_string().contains("base_url"));
     }
 
     #[test]

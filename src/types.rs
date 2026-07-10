@@ -138,23 +138,19 @@ impl From<&str> for ModelSpec {
 /// Configuration for an embedding provider (mirrors `EmbeddingConfig`).
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]
 pub struct EmbeddingConfig {
-    #[serde(skip_serializing_if = "Option::is_none", default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub api_key: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none", default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub model: Option<ModelSpec>,
-    /// TS `baseURL` — serialized as `baseURL` to match the TS wire format.
-    #[serde(rename = "baseURL", skip_serializing_if = "Option::is_none", default)]
+    /// Provider base URL.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub base_url: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none", default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none", default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub embedding_dims: Option<u32>,
-    /// TS `modelProperties` — arbitrary provider-specific knobs.
-    #[serde(
-        rename = "modelProperties",
-        skip_serializing_if = "Option::is_none",
-        default
-    )]
+    /// Arbitrary provider-specific knobs.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub model_properties: Option<serde_json::Map<String, serde_json::Value>>,
 }
 
@@ -164,15 +160,11 @@ pub struct EmbeddingConfig {
 /// (flattened during (de)serialization) preserves those unknown keys.
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]
 pub struct VectorStoreConfig {
-    #[serde(
-        rename = "collectionName",
-        skip_serializing_if = "Option::is_none",
-        default
-    )]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub collection_name: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none", default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub dimension: Option<u32>,
-    #[serde(rename = "dbPath", skip_serializing_if = "Option::is_none", default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub db_path: Option<String>,
     /// A pre-built client instance is not serializable across the FFI
     /// boundary; it is held only in-memory via the factory layer. Kept here
@@ -194,25 +186,13 @@ pub struct HistoryStoreConfig {
 /// The connection sub-object of [`HistoryStoreConfig`].
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]
 pub struct HistoryStoreConnection {
-    #[serde(
-        rename = "historyDbPath",
-        skip_serializing_if = "Option::is_none",
-        default
-    )]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub history_db_path: Option<String>,
-    #[serde(
-        rename = "supabaseUrl",
-        skip_serializing_if = "Option::is_none",
-        default
-    )]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub supabase_url: Option<String>,
-    #[serde(
-        rename = "supabaseKey",
-        skip_serializing_if = "Option::is_none",
-        default
-    )]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub supabase_key: Option<String>,
-    #[serde(rename = "tableName", skip_serializing_if = "Option::is_none", default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub table_name: Option<String>,
     /// Passthrough for provider-specific keys.
     #[serde(flatten)]
@@ -222,111 +202,46 @@ pub struct HistoryStoreConnection {
 /// Configuration for an LLM provider (mirrors `LLMConfig`).
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]
 pub struct LlmConfig {
-    #[serde(skip_serializing_if = "Option::is_none", default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub provider: Option<String>,
-    #[serde(rename = "baseURL", skip_serializing_if = "Option::is_none", default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub base_url: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none", default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none", default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub config: Option<serde_json::Map<String, serde_json::Value>>,
-    #[serde(skip_serializing_if = "Option::is_none", default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub api_key: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none", default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub model: Option<ModelSpec>,
-    #[serde(
-        rename = "modelProperties",
-        skip_serializing_if = "Option::is_none",
-        default
-    )]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub model_properties: Option<serde_json::Map<String, serde_json::Value>>,
-    #[serde(skip_serializing_if = "Option::is_none", default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub timeout: Option<u64>,
-    #[serde(skip_serializing_if = "Option::is_none", default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub temperature: Option<f32>,
-    #[serde(rename = "topP", skip_serializing_if = "Option::is_none", default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub top_p: Option<f32>,
-    #[serde(rename = "maxTokens", skip_serializing_if = "Option::is_none", default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub max_tokens: Option<u32>,
 }
 
 /// Top-level memory configuration (mirrors `MemoryConfig`).
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]
 pub struct MemoryConfig {
-    #[serde(skip_serializing_if = "Option::is_none", default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub version: Option<String>,
     pub embedder: ProviderConfig<EmbeddingConfig>,
-    #[serde(rename = "vectorStore")]
     pub vector_store: ProviderConfig<VectorStoreConfig>,
     pub llm: ProviderConfig<LlmConfig>,
-    #[serde(
-        rename = "historyStore",
-        skip_serializing_if = "Option::is_none",
-        default
-    )]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub history_store: Option<HistoryStoreConfig>,
-    #[serde(
-        rename = "disableHistory",
-        skip_serializing_if = "Option::is_none",
-        default
-    )]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub disable_history: Option<bool>,
-    #[serde(
-        rename = "historyDbPath",
-        skip_serializing_if = "Option::is_none",
-        default
-    )]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub history_db_path: Option<String>,
-    #[serde(
-        rename = "customInstructions",
-        skip_serializing_if = "Option::is_none",
-        default
-    )]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub custom_instructions: Option<String>,
-}
-
-impl Default for MemoryConfig {
-    fn default() -> Self {
-        let api_key = std::env::var("OPENAI_API_KEY").unwrap_or_default();
-        Self {
-            version: Some("v1.1".to_string()),
-            embedder: ProviderConfig {
-                provider: "openai".to_string(),
-                config: EmbeddingConfig {
-                    api_key: Some(api_key.clone()),
-                    model: Some(ModelSpec::Named("text-embedding-3-small".to_string())),
-                    ..Default::default()
-                },
-            },
-            vector_store: ProviderConfig {
-                provider: "memory".to_string(),
-                config: VectorStoreConfig {
-                    collection_name: Some("memories".to_string()),
-                    dimension: Some(1536),
-                    ..Default::default()
-                },
-            },
-            llm: ProviderConfig {
-                provider: "openai".to_string(),
-                config: LlmConfig {
-                    base_url: Some("https://api.openai.com/v1".to_string()),
-                    api_key: Some(api_key),
-                    model: Some(ModelSpec::Named("gpt-5-mini".to_string())),
-                    ..Default::default()
-                },
-            },
-            history_store: Some(HistoryStoreConfig {
-                provider: "sqlite".to_string(),
-                config: HistoryStoreConnection {
-                    history_db_path: Some("memory.db".to_string()),
-                    ..Default::default()
-                },
-            }),
-            disable_history: Some(false),
-            history_db_path: Some("memory.db".to_string()),
-            custom_instructions: None,
-        }
-    }
 }
 
 /// Generic `{ provider, config }` wrapper used by every sub-config block.
@@ -362,22 +277,18 @@ impl<T: Default> Default for ProviderConfig<T> {
 pub struct MemoryItem {
     pub id: String,
     pub memory: String,
-    #[serde(skip_serializing_if = "Option::is_none", default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub hash: Option<String>,
     /// ISO-8601 timestamp string (matches TS `createdAt`).
-    #[serde(rename = "createdAt", skip_serializing_if = "Option::is_none", default)]
+    #[serde(rename = "createdAt", skip_serializing_if = "Option::is_none")]
     pub created_at: Option<String>,
-    #[serde(rename = "updatedAt", skip_serializing_if = "Option::is_none", default)]
+    #[serde(rename = "updatedAt", skip_serializing_if = "Option::is_none")]
     pub updated_at: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none", default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub score: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none", default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub metadata: Option<serde_json::Map<String, serde_json::Value>>,
-    #[serde(
-        rename = "attributedTo",
-        skip_serializing_if = "Option::is_none",
-        default
-    )]
+    #[serde(rename = "attributedTo", skip_serializing_if = "Option::is_none")]
     pub attributed_to: Option<String>,
 }
 
@@ -388,11 +299,11 @@ pub struct MemoryItem {
 /// reproducing the TS `[key: string]: any` passthrough.
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]
 pub struct SearchFilters {
-    #[serde(rename = "user_id", skip_serializing_if = "Option::is_none", default)]
+    #[serde(rename = "user_id", skip_serializing_if = "Option::is_none")]
     pub user_id: Option<String>,
-    #[serde(rename = "agent_id", skip_serializing_if = "Option::is_none", default)]
+    #[serde(rename = "agent_id", skip_serializing_if = "Option::is_none")]
     pub agent_id: Option<String>,
-    #[serde(rename = "run_id", skip_serializing_if = "Option::is_none", default)]
+    #[serde(rename = "run_id", skip_serializing_if = "Option::is_none")]
     pub run_id: Option<String>,
     #[serde(flatten)]
     pub extra: serde_json::Map<String, serde_json::Value>,
@@ -425,18 +336,27 @@ pub struct SearchResult {
 pub struct VectorStoreResult {
     pub id: String,
     pub payload: serde_json::Map<String, serde_json::Value>,
-    #[serde(skip_serializing_if = "Option::is_none", default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub score: Option<f64>,
 }
 
 impl MemoryConfig {
-    /// Validate the merged configuration.
+    /// Validate a fully specified configuration.
     ///
-    /// This is the Rust equivalent of running `MemoryConfigSchema.parse(cfg)`
-    /// in TypeScript: it checks that required nested `provider` strings are
-    /// present and non-empty. Field *types* are already enforced by serde at
-    /// the decoding boundary, so only value-level invariants remain.
+    /// Field types are enforced by serde at the decoding boundary; this checks
+    /// provider presence and cross-field compatibility.
     pub fn validate(&self) -> Result<()> {
+        if self
+            .version
+            .as_deref()
+            .map(str::trim)
+            .unwrap_or("")
+            .is_empty()
+        {
+            return Err(Mem0Error::config(
+                "`version` is required and must be non-empty",
+            ));
+        }
         if self.embedder.provider.trim().is_empty() {
             return Err(Mem0Error::config(
                 "`embedder.provider` is required and must be non-empty",
@@ -444,7 +364,7 @@ impl MemoryConfig {
         }
         if self.vector_store.provider.trim().is_empty() {
             return Err(Mem0Error::config(
-                "`vectorStore.provider` is required and must be non-empty",
+                "`vector_store.provider` is required and must be non-empty",
             ));
         }
         if self.llm.provider.trim().is_empty() {
@@ -452,10 +372,78 @@ impl MemoryConfig {
                 "`llm.provider` is required and must be non-empty",
             ));
         }
+        if self.embedder.config.model.is_none() {
+            return Err(Mem0Error::config(
+                "`embedder.config.model` is required in explicit config mode",
+            ));
+        }
+        if self.embedder.provider != "mock"
+            && self.embedder.provider != "local"
+            && self.embedder.config.base_url.is_none()
+            && self.embedder.config.url.is_none()
+        {
+            return Err(Mem0Error::config(
+                "`embedder.config.base_url` is required in explicit config mode",
+            ));
+        }
+        if self.llm.config.model.is_none() {
+            return Err(Mem0Error::config(
+                "`llm.config.model` is required in explicit config mode",
+            ));
+        }
+        if self.llm.provider != "mock"
+            && self.llm.config.base_url.is_none()
+            && self.llm.config.url.is_none()
+        {
+            return Err(Mem0Error::config(
+                "`llm.config.base_url` is required in explicit config mode",
+            ));
+        }
+        if self.vector_store.provider == "memory" || self.vector_store.provider == "redb" {
+            if self.vector_store.config.db_path.is_none() {
+                return Err(Mem0Error::config(
+                    "`vector_store.config.db_path` is required in explicit config mode",
+                ));
+            }
+            if self
+                .vector_store
+                .config
+                .collection_name
+                .as_deref()
+                .map(str::trim)
+                .unwrap_or("")
+                .is_empty()
+            {
+                return Err(Mem0Error::config(
+                    "`vector_store.config.collection_name` is required in explicit config mode",
+                ));
+            }
+        }
+        if let (Some(vector_dim), Some(embed_dim)) = (
+            self.vector_store.config.dimension,
+            self.embedder.config.embedding_dims,
+        ) {
+            if vector_dim != embed_dim {
+                return Err(Mem0Error::config(format!(
+                    "`vector_store.config.dimension` ({vector_dim}) must match \
+                     `embedder.config.embedding_dims` ({embed_dim})"
+                )));
+            }
+        }
+        if self.disable_history != Some(true) && self.history_store.is_none() {
+            return Err(Mem0Error::config(
+                "`history_store` is required unless `disable_history` is true",
+            ));
+        }
         if let Some(h) = &self.history_store {
             if h.provider.trim().is_empty() {
                 return Err(Mem0Error::config(
-                    "`historyStore.provider` must be non-empty when historyStore is set",
+                    "`history_store.provider` must be non-empty when history_store is set",
+                ));
+            }
+            if h.provider.eq_ignore_ascii_case("sqlite") && h.config.history_db_path.is_none() {
+                return Err(Mem0Error::config(
+                    "`history_store.config.history_db_path` is required for sqlite history",
                 ));
             }
         }
@@ -467,6 +455,48 @@ impl MemoryConfig {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    fn full_config() -> MemoryConfig {
+        MemoryConfig {
+            version: Some("v1".into()),
+            embedder: ProviderConfig::new(
+                "openai",
+                EmbeddingConfig {
+                    base_url: Some("https://api.openai.com/v1".into()),
+                    model: Some(ModelSpec::Named("text-embedding-3-small".into())),
+                    embedding_dims: Some(1536),
+                    ..Default::default()
+                },
+            ),
+            vector_store: ProviderConfig::new(
+                "memory",
+                VectorStoreConfig {
+                    collection_name: Some("memories".into()),
+                    dimension: Some(1536),
+                    db_path: Some(":memory:".into()),
+                    ..Default::default()
+                },
+            ),
+            llm: ProviderConfig::new(
+                "openai",
+                LlmConfig {
+                    base_url: Some("https://api.openai.com/v1".into()),
+                    model: Some(ModelSpec::Named("gpt-5-mini".into())),
+                    ..Default::default()
+                },
+            ),
+            history_store: Some(HistoryStoreConfig {
+                provider: "sqlite".into(),
+                config: HistoryStoreConnection {
+                    history_db_path: Some(":memory:".into()),
+                    ..Default::default()
+                },
+            }),
+            disable_history: Some(false),
+            history_db_path: None,
+            custom_instructions: None,
+        }
+    }
 
     #[test]
     fn message_text_helper_builds_plain_message() {
@@ -517,21 +547,21 @@ mod tests {
     #[test]
     fn vector_store_config_preserves_passthrough_keys() {
         let c: VectorStoreConfig =
-            serde_json::from_value(json!({ "collectionName": "mem", "host": "localhost" }))
+            serde_json::from_value(json!({ "collection_name": "mem", "host": "localhost" }))
                 .unwrap();
         assert_eq!(c.collection_name.as_deref(), Some("mem"));
         assert!(c.extra.contains_key("host"));
     }
 
     #[test]
-    fn default_config_is_valid() {
+    fn default_config_is_empty_and_invalid() {
         let cfg = MemoryConfig::default();
-        cfg.validate().unwrap();
+        assert!(cfg.validate().is_err());
     }
 
     #[test]
     fn config_validate_rejects_blank_providers() {
-        let mut cfg = MemoryConfig::default();
+        let mut cfg = full_config();
         cfg.embedder.provider = " ".into();
         let err = cfg.validate().unwrap_err();
         assert!(err.to_string().contains("embedder.provider"));
@@ -539,16 +569,13 @@ mod tests {
 
     #[test]
     fn config_validate_rejects_empty_history_provider() {
-        let mut cfg = MemoryConfig::default();
-        cfg.embedder.provider = "openai".into();
-        cfg.vector_store.provider = "memory".into();
-        cfg.llm.provider = "openai".into();
+        let mut cfg = full_config();
         cfg.history_store = Some(HistoryStoreConfig {
             provider: "  ".into(),
             config: HistoryStoreConnection::default(),
         });
         let err = cfg.validate().unwrap_err();
-        assert!(err.to_string().contains("historyStore.provider"));
+        assert!(err.to_string().contains("history_store.provider"));
     }
 
     #[test]

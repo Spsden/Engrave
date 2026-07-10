@@ -11,9 +11,8 @@
 //!    a bundled `tokenizer.json`).
 //!
 //! Because the exact model + tokenizer are deployment-specific, this module
-//! ships a deterministic fallback embedder (hash-based, like [`MockEmbedder`])
-//! so the engine runs fully offline out of the box, and a [`LocalEmbedder`]
-//! builder that wires a real ONNX session once a model path is supplied.
+//! includes a deterministic hash-based embedding path for development. The
+//! embedding dimension is still explicit config.
 //!
 //! Swap the fallback for a real `ort::Session` + tokenizer in `embed`/`embed_batch`
 //! to get transformer-quality vectors.
@@ -27,14 +26,11 @@ use crate::embeddings::Embedder;
 use crate::types::EmbeddingConfig;
 use crate::utils::error::{Mem0Error, Result};
 
-/// Default dimension for the bundled fallback embedder.
-pub const FALLBACK_DIM: u32 = 128;
-
 /// On-device embedder.
 ///
-/// When `model_path` is `None` (the default) it uses a deterministic hash-based
-/// fallback so the library works offline immediately. Set `model_path` (and
-/// implement the tokenizer hook) to route through ONNX Runtime.
+/// When `model_path` is `None`, it uses a deterministic hash-based fallback.
+/// Set `model_path` (and implement the tokenizer hook) to route through ONNX
+/// Runtime.
 pub struct LocalEmbedder {
     dimension: u32,
     #[allow(dead_code)]
@@ -42,10 +38,12 @@ pub struct LocalEmbedder {
 }
 
 impl LocalEmbedder {
-    /// Build from an [`EmbeddingConfig`]. Honors `embeddingDims` and a
+    /// Build from an [`EmbeddingConfig`]. Honors `embedding_dims` and a
     /// `modelPath`/`model` string for the ONNX file location.
-    pub fn new(config: &EmbeddingConfig) -> Self {
-        let dimension = config.embedding_dims.unwrap_or(FALLBACK_DIM);
+    pub fn new(config: &EmbeddingConfig) -> Result<Self> {
+        let dimension = config
+            .embedding_dims
+            .ok_or_else(|| Mem0Error::config("`embedder.config.embedding_dims` is required"))?;
         let model_path = config
             .model
             .as_ref()
@@ -61,10 +59,10 @@ impl LocalEmbedder {
                     .and_then(|v| v.as_str())
                     .map(str::to_string)
             });
-        Self {
+        Ok(Self {
             dimension,
             model_path,
-        }
+        })
     }
 
     /// Construct with an explicit dimension (test convenience).

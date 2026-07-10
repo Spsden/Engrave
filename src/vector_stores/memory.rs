@@ -18,7 +18,7 @@ use std::time::Duration;
 use super::filter::{cosine_similarity, filter_payload, tokenize};
 use crate::types::{SearchFilters, VectorStoreResult};
 use crate::utils::error::{Mem0Error, Result};
-use crate::utils::sqlite::{ensure_sqlite_directory, get_default_vector_store_db_path};
+use crate::utils::sqlite::ensure_sqlite_directory;
 use crate::vector_stores::VectorStore;
 
 /// SQLite-backed local vector store (the mem0-ts `"memory"` provider).
@@ -38,7 +38,7 @@ struct StoredVector {
 impl MemoryVectorStore {
     /// Construct from a [`crate::types::VectorStoreConfig`].
     ///
-    /// `dbPath` selects the portable SQLite file. If omitted, this matches
+    /// `db_path` selects the portable SQLite file. If omitted, this matches
     /// mem0-ts and uses `~/.mem0/vector_store.db`. Pass `":memory:"` for tests
     /// or explicitly ephemeral embedders.
     pub fn new(config: &crate::types::VectorStoreConfig) -> Self {
@@ -48,12 +48,12 @@ impl MemoryVectorStore {
     /// Fallible constructor for callers that want an initialization error rather
     /// than the infallible factory-compatible [`MemoryVectorStore::new`].
     pub fn try_new(config: &crate::types::VectorStoreConfig) -> Result<Self> {
-        let dimension = config.dimension.unwrap_or(1536);
-        let db_path = config.db_path.clone().unwrap_or_else(|| {
-            get_default_vector_store_db_path()
-                .to_string_lossy()
-                .into_owned()
-        });
+        let dimension = config.dimension.ok_or_else(|| {
+            Mem0Error::VectorStore("`vector_store.config.dimension` is required".into())
+        })?;
+        let db_path = config.db_path.clone().ok_or_else(|| {
+            Mem0Error::VectorStore("`vector_store.config.db_path` is required".into())
+        })?;
 
         ensure_sqlite_directory(&db_path);
         let conn = Connection::open(if db_path.is_empty() {

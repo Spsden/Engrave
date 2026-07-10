@@ -71,11 +71,10 @@ pub struct Mem0Api {
 impl Mem0Api {
     /// Open a memory engine from a JSON config string.
     ///
-    /// The config schema matches the TS `MemoryConfig` (camelCase or snake_case
-    /// keys both accepted by the merger). Example:
-    /// `{"llm":{"provider":"openai","config":{"apiKey":"sk-..."}},
+    /// The config schema uses Rust-style snake_case keys. Example:
+    /// `{"llm":{"provider":"openai","config":{"api_key":"sk-..."}},
     ///   "embedder":{"provider":"openai"},
-    ///   "vectorStore":{"provider":"memory"}}`
+    ///   "vector_store":{"provider":"memory"}}`
     pub fn open(config_json: String) -> Result<Self, String> {
         let value = serde_json::from_str::<serde_json::Value>(&config_json)
             .map_err(|e| format!("invalid config JSON: {e}"))?;

@@ -8,7 +8,7 @@ use crate::storage::base::{BatchHistoryRecord, HistoryManager, HistoryRecord, St
 use crate::utils::error::Result;
 
 /// A history manager that discards everything. Selected when
-/// `disableHistory` is set (mirrors `DummyHistoryManager`).
+/// `disable_history` is set (mirrors `DummyHistoryManager`).
 #[derive(Debug, Default)]
 pub struct DummyHistoryManager;
 

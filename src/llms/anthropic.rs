@@ -12,8 +12,6 @@ use crate::llms::{GenerateOptions, Llm, LlmResponse, SimpleMessage, ToolCall};
 use crate::types::{LlmConfig, Message, MessageContent};
 use crate::utils::error::{Mem0Error, Result};
 
-const DEFAULT_BASE_URL: &str = "https://api.anthropic.com";
-const DEFAULT_MODEL: &str = "claude-sonnet-4-6";
 const ANTHROPIC_VERSION: &str = "2023-06-01";
 
 /// Native Anthropic LLM (mirrors `AnthropicLLM`).
@@ -29,29 +27,29 @@ pub struct AnthropicLlm {
 }
 
 impl AnthropicLlm {
-    /// Construct from an [`LlmConfig`]. Requires an API key (from config or
-    /// `ANTHROPIC_API_KEY`).
+    /// Construct from an [`LlmConfig`].
     pub fn new(config: &LlmConfig) -> Result<Self> {
         let api_key = config
             .api_key
             .clone()
-            .or_else(|| std::env::var("ANTHROPIC_API_KEY").ok())
             .ok_or_else(|| Mem0Error::Llm("Anthropic API key is required".into()))?;
         let base_url = config
             .base_url
             .clone()
             .or_else(|| config.url.clone())
-            .unwrap_or_else(|| DEFAULT_BASE_URL.to_string())
+            .ok_or_else(|| Mem0Error::config("`llm.config.base_url` is required"))?
             .trim_end_matches('/')
             .to_string();
         let model = config
             .model
             .as_ref()
             .and_then(|m| m.name())
-            .unwrap_or(DEFAULT_MODEL)
+            .ok_or_else(|| Mem0Error::config("`llm.config.model` is required"))?
             .to_string();
-        let max_tokens = config.max_tokens.unwrap_or(2000);
-        let temperature = config.temperature.or(Some(0.1));
+        let max_tokens = config
+            .max_tokens
+            .ok_or_else(|| Mem0Error::config("`llm.config.max_tokens` is required"))?;
+        let temperature = config.temperature;
         let top_p = config.top_p;
 
         Ok(Self {
@@ -266,6 +264,7 @@ mod tests {
     fn builds_with_explicit_key() {
         let cfg = LlmConfig {
             api_key: Some("sk-test".into()),
+            base_url: Some("https://api.anthropic.com".into()),
             model: Some("claude-3-5-sonnet".into()),
             max_tokens: Some(512),
             temperature: Some(0.2),

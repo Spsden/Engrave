@@ -2,9 +2,9 @@
 //!
 //! 1:1 port of: [`mem0-ts/oss/src/llms/openai.ts`](https://github.com/mem0ai/mem0/blob/main/mem0-ts/oss/src/llms/openai.ts)
 //!
-//! Raw HTTP against `/v1/chat/completions`. Works with OpenAI, Ollama, LMStudio,
-//! Groq, OpenRouter, vLLM, LocalAI, and Google's Gemini OpenAI-compat endpoint
-//! via `base_url`.
+//! Raw HTTP against `/v1/chat/completions`. Works with OpenAI-compatible
+//! endpoints such as OpenAI, Ollama, Groq, OpenRouter, vLLM, LocalAI, and
+//! Google's Gemini OpenAI-compat endpoint via `base_url`.
 
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
@@ -13,9 +13,6 @@ use std::time::Duration;
 use crate::llms::{GenerateOptions, Llm, LlmResponse, SimpleMessage, ToolCall};
 use crate::types::{LlmConfig, Message, MessageContent};
 use crate::utils::error::{Mem0Error, Result};
-
-const DEFAULT_BASE_URL: &str = "https://api.openai.com/v1";
-const DEFAULT_MODEL: &str = "gpt-5-mini";
 
 /// OpenAI-compatible LLM (mirrors `OpenAILLM`).
 #[derive(Debug)]
@@ -33,14 +30,14 @@ impl OpenAiLlm {
             .base_url
             .clone()
             .or_else(|| config.url.clone())
-            .unwrap_or_else(|| DEFAULT_BASE_URL.to_string())
+            .ok_or_else(|| Mem0Error::config("`llm.config.base_url` is required"))?
             .trim_end_matches('/')
             .to_string();
         let model = config
             .model
             .as_ref()
             .and_then(|m| m.name())
-            .unwrap_or(DEFAULT_MODEL)
+            .ok_or_else(|| Mem0Error::config("`llm.config.model` is required"))?
             .to_string();
 
         let mut builder = reqwest::Client::builder();
@@ -145,12 +142,6 @@ impl Llm for OpenAiLlm {
     }
 }
 
-impl Default for OpenAiLlm {
-    fn default() -> Self {
-        Self::new(&LlmConfig::default()).expect("default OpenAI LLM")
-    }
-}
-
 // ---------------------------------------------------------------------------
 // Wire types
 // ---------------------------------------------------------------------------
@@ -195,10 +186,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn builds_with_defaults() {
-        let llm = OpenAiLlm::new(&LlmConfig::default()).unwrap();
-        assert_eq!(llm.base_url, DEFAULT_BASE_URL);
-        assert_eq!(llm.model, DEFAULT_MODEL);
+    fn rejects_missing_required_config() {
+        let err = OpenAiLlm::new(&LlmConfig::default()).unwrap_err();
+        assert!(err.to_string().contains("base_url"));
     }
 
     #[test]

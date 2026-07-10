@@ -9,11 +9,11 @@ use crate::types::SearchFilters;
 /// Entity scoping shared by add/delete operations (mirrors `Entity`).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Entity {
-    #[serde(rename = "userId", skip_serializing_if = "Option::is_none", default)]
+    #[serde(rename = "userId", skip_serializing_if = "Option::is_none")]
     pub user_id: Option<String>,
-    #[serde(rename = "agentId", skip_serializing_if = "Option::is_none", default)]
+    #[serde(rename = "agentId", skip_serializing_if = "Option::is_none")]
     pub agent_id: Option<String>,
-    #[serde(rename = "runId", skip_serializing_if = "Option::is_none", default)]
+    #[serde(rename = "runId", skip_serializing_if = "Option::is_none")]
     pub run_id: Option<String>,
 }
 
@@ -22,39 +22,39 @@ pub struct Entity {
 pub struct AddMemoryOptions {
     #[serde(flatten)]
     pub entity: Entity,
-    #[serde(skip_serializing_if = "Option::is_none", default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub metadata: Option<serde_json::Map<String, serde_json::Value>>,
-    #[serde(skip_serializing_if = "Option::is_none", default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub filters: Option<SearchFilters>,
     /// When `false`, skip the LLM extraction step (mirrors `infer`).
-    #[serde(skip_serializing_if = "Option::is_none", default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub infer: Option<bool>,
     /// Optional timestamp for temporal retrieval (mirrors `timestamp`).
-    #[serde(skip_serializing_if = "Option::is_none", default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub timestamp: Option<Timestamp>,
 }
 
 /// Options accepted by `Memory::search` (mirrors `SearchMemoryOptions`).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct SearchMemoryOptions {
-    #[serde(skip_serializing_if = "Option::is_none", default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub top_k: Option<u32>,
-    #[serde(skip_serializing_if = "Option::is_none", default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub filters: Option<SearchFilters>,
-    #[serde(skip_serializing_if = "Option::is_none", default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub threshold: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none", default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub explain: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none", default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub reference_date: Option<Timestamp>,
 }
 
 /// Options accepted by `Memory::getAll` (mirrors `GetAllMemoryOptions`).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct GetAllMemoryOptions {
-    #[serde(skip_serializing_if = "Option::is_none", default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub top_k: Option<u32>,
-    #[serde(skip_serializing_if = "Option::is_none", default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub filters: Option<SearchFilters>,
 }
 
@@ -64,7 +64,7 @@ pub type DeleteAllMemoryOptions = Entity;
 /// Options accepted by `Memory::updateProject` (mirrors `UpdateProjectOptions`).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct UpdateProjectOptions {
-    #[serde(skip_serializing_if = "Option::is_none", default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub decay: Option<bool>,
     /// Passthrough for future/proprietary keys (`[key: string]: any`).
     #[serde(flatten)]

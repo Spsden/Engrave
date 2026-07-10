@@ -1,11 +1,8 @@
 //! Configuration subsystem.
 //!
-//! Maps to: [`mem0-ts/oss/src/config/`](https://github.com/mem0ai/mem0/blob/main/mem0-ts/oss/src/config/)
-//!
-//! * [`defaults`] — `config/defaults.ts`
-//! * [`manager`]  — `config/manager.ts`
+//! The Rust port intentionally uses explicit configuration: no provider,
+//! model, storage path, or dimension defaults are injected at runtime.
 
-pub mod defaults;
 pub mod manager;
 
 pub use manager::ConfigManager;

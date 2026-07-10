@@ -36,7 +36,6 @@ use crate::utils::notices;
 use crate::utils::scoring::{
     get_bm25_params, normalize_bm25, score_and_rank, SemanticCandidate, ENTITY_BOOST_WEIGHT,
 };
-use crate::utils::sqlite::get_default_vector_store_db_path;
 use crate::utils::telemetry;
 use crate::vector_stores::VectorStore;
 
@@ -69,21 +68,20 @@ pub struct Memory {
     api_version: String,
     telemetry_id: std::sync::Mutex<String>,
     /// Dimension auto-detected by probing the embedder, when the user did not
-    /// pin one in `vectorStore.config.dimension`.
+    /// pin one in `vector_store.config.dimension`.
     dimension_override: std::sync::Mutex<Option<u32>>,
     vector_store: OnceCell<Arc<dyn VectorStore>>,
     entity_store: OnceCell<Arc<dyn VectorStore>>,
 }
 
 impl Memory {
-    /// Construct from a typed config object. Missing fields are filled from
-    /// [`MemoryConfig::default`].
+    /// Construct from a fully specified typed config object.
     pub fn new(config: MemoryConfig) -> Result<Self> {
-        Self::build(config.with_defaults()?, None, None, None)
+        config.validate()?;
+        Self::build(config, None, None, None)
     }
 
-    /// Construct from a raw JSON config object. Missing fields are filled from
-    /// [`MemoryConfig::default`].
+    /// Construct from a fully specified raw JSON config object.
     pub fn from_config(value: Value) -> Result<Self> {
         Self::build(MemoryConfig::from_json(value)?, None, None, None)
     }
@@ -112,7 +110,7 @@ impl Memory {
             Some(db) => db,
             None => {
                 let hs = config.history_store.as_ref().ok_or_else(|| {
-                    Mem0Error::config("`historyStore` is required after defaults are applied")
+                    Mem0Error::config("`history_store` is required after defaults are applied")
                 })?;
                 Arc::from(HistoryManagerFactory::create(&hs.provider, hs)?)
             }
@@ -120,7 +118,10 @@ impl Memory {
 
         let custom_instructions = config.custom_instructions.clone();
         let collection_name = config.vector_store.config.collection_name.clone();
-        let api_version = config.version.clone().unwrap_or_else(|| "v1.0".to_string());
+        let api_version = config
+            .version
+            .clone()
+            .ok_or_else(|| Mem0Error::config("`version` is required before building Memory"))?;
 
         Ok(Self {
             config,
@@ -143,7 +144,8 @@ impl Memory {
         llm: Arc<dyn Llm>,
         db: Arc<dyn HistoryManager>,
     ) -> Result<Self> {
-        Self::build(config.with_defaults()?, None, Some(llm), Some(db))
+        config.validate()?;
+        Self::build(config, None, Some(llm), Some(db))
     }
 
     /// Expose the merged configuration (read-only).
@@ -176,7 +178,7 @@ impl Memory {
                     .map_err(|e| {
                         Mem0Error::Initialization(format!(
                             "Failed to auto-detect embedding dimension from provider '{}': {}. \
-                             Please set 'dimension' in vectorStore.config or 'embeddingDims' in \
+                             Please set 'dimension' in vector_store.config or 'embedding_dims' in \
                              embedder.config explicitly.",
                             self.config.embedder.provider, e
                         ))
@@ -217,17 +219,15 @@ impl Memory {
 
     async fn build_entity_store(&self) -> Result<Arc<dyn VectorStore>> {
         let mut entity_config = self.config.vector_store.config.clone();
-        let entity_collection = format!(
-            "{}_entities",
-            self.collection_name.as_deref().unwrap_or("memories")
-        );
+        let collection_name = self.collection_name.as_deref().ok_or_else(|| {
+            Mem0Error::config("`vector_store.config.collection_name` is required")
+        })?;
+        let entity_collection = format!("{collection_name}_entities");
         entity_config.collection_name = Some(entity_collection);
         if self.config.vector_store.provider == "memory" {
-            let base_path = entity_config.db_path.clone().unwrap_or_else(|| {
-                get_default_vector_store_db_path()
-                    .to_string_lossy()
-                    .into_owned()
-            });
+            let base_path = entity_config.db_path.clone().ok_or_else(|| {
+                Mem0Error::config("`vector_store.config.db_path` is required for memory store")
+            })?;
             entity_config.db_path = Some(entity_db_path(&base_path));
         }
         if entity_config.dimension.is_none() {
@@ -1609,13 +1609,27 @@ mod tests {
         // Use the real factory wiring but force mock providers and an explicit
         // dimension matching the mock embedder, so no probe call is required.
         let config = MemoryConfig::from_json(json!({
-            "embedder": { "provider": "mock" },
-            "vectorStore": {
-                "provider": "memory",
-                "config": { "dimension": 64, "dbPath": ":memory:" }
+            "version": "test",
+            "embedder": {
+                "provider": "mock",
+                "config": { "model": "mock-embedder", "embedding_dims": 64 }
             },
-            "llm": { "provider": "mock" },
-            "historyStore": { "provider": "dummy" }
+            "vector_store": {
+                "provider": "memory",
+                "config": {
+                    "collection_name": "memories",
+                    "dimension": 64,
+                    "db_path": ":memory:"
+                }
+            },
+            "llm": {
+                "provider": "mock",
+                "config": { "model": "mock-llm" }
+            },
+            "history_store": {
+                "provider": "dummy",
+                "config": {}
+            }
         }))
         .unwrap();
         let llm = Arc::new(MockLlm::single(llm_response.to_string()));

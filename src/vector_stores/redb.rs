@@ -17,7 +17,6 @@ use std::sync::Mutex;
 use super::filter::{cosine_similarity, filter_payload, tokenize};
 use crate::types::{SearchFilters, VectorStoreResult};
 use crate::utils::error::{Mem0Error, Result};
-use crate::utils::sqlite::get_default_vector_store_db_path;
 use crate::vector_stores::VectorStore;
 
 const VECTORS_TABLE: TableDefinition<&str, &[u8]> = TableDefinition::new("vectors");
@@ -40,23 +39,21 @@ struct StoredRecord {
 impl RedbVectorStore {
     /// Construct from a [`crate::types::VectorStoreConfig`].
     ///
-    /// `dbPath` selects the file; `":memory:"` or `None` uses a temp file so the
-    /// store still works without a writable home directory (tests / sandboxed
-    /// apps). `dimension` defaults to 1536 when unset.
+    /// `db_path` selects the file. `dimension` and `db_path` are required.
     pub fn new(config: &crate::types::VectorStoreConfig) -> Result<Self> {
-        let dimension = config.dimension.unwrap_or(1536);
+        let dimension = config.dimension.ok_or_else(|| {
+            Mem0Error::VectorStore("`vector_store.config.dimension` is required".into())
+        })?;
         let file = match config.db_path.as_deref() {
             Some(p) if !p.is_empty() && p != ":memory:" => PathBuf::from(p),
+            Some(":memory:") => tempfile::tempdir()
+                .map_err(|e| Mem0Error::VectorStore(e.to_string()))?
+                .keep()
+                .join("vector_store.redb"),
             _ => {
-                let p = get_default_vector_store_db_path();
-                if p.as_os_str().is_empty() {
-                    tempfile::tempdir()
-                        .map_err(|e| Mem0Error::VectorStore(e.to_string()))?
-                        .keep()
-                        .join("vector_store.redb")
-                } else {
-                    p.with_extension("redb")
-                }
+                return Err(Mem0Error::VectorStore(
+                    "`vector_store.config.db_path` is required".into(),
+                ))
             }
         };
         if let Some(parent) = file.parent() {
